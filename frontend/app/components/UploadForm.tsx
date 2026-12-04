@@ -7,8 +7,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-
-const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+import { UPLOAD_LIMIT_BYTES, UPLOAD_LIMIT_MB } from "@/lib/config";
 
 interface UploadFormProps {
   onSubmit: (file: File) => void;
@@ -28,8 +27,8 @@ export default function UploadForm({ onSubmit, disabled }: UploadFormProps) {
       setValidationError("Please choose an image file (JPG, PNG, etc.).");
       return;
     }
-    if (candidate.size > MAX_SIZE_BYTES) {
-      setValidationError("That image is over 10MB — please choose a smaller file.");
+    if (candidate.size > UPLOAD_LIMIT_BYTES) {
+      setValidationError(`That image is over ${UPLOAD_LIMIT_MB} MB — please choose a smaller file.`);
       return;
     }
     setValidationError(null);
@@ -84,7 +83,7 @@ export default function UploadForm({ onSubmit, disabled }: UploadFormProps) {
               Drop a leaf photo here
             </p>
             <p className="mt-1 text-sm text-moss-500">
-              or click to browse · JPG or PNG, up to 10MB
+              {`or click to browse · JPG or PNG, up to ${UPLOAD_LIMIT_MB} MB`}
             </p>
           </>
         )}

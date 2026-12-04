@@ -5,8 +5,23 @@ const configured = (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/+$/
 // The local default applies to `next dev` only, so a production build never silently calls the visitor's own machine.
 export const API_BASE_URL = configured || (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
 
+/** Largest image the upload boxes accept when no deployment cap applies, in MB. */
+const UPLOAD_BOX_MB = 10;
+
+/** NEXT_PUBLIC_API_URL=/api/backend sends requests through this site's own server proxy (see lib/server/gatewayProxy.ts). */
+const PROXY_BASE = "/api/backend";
+const PROXY_LIMIT_MB = 4;
+
 /** Optional request-size cap of the backend host in MB (e.g. 4 on Vercel Functions, whose limit is 4.5 MB). 0 = no extra cap. */
-const maxUploadMb = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 0) || 0;
+const configuredMb = Math.max(Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 0) || 0, 0);
+// Through the proxy the cap always applies and can only be lowered.
+const maxUploadMb = API_BASE_URL.endsWith(PROXY_BASE) ? Math.min(configuredMb || PROXY_LIMIT_MB, PROXY_LIMIT_MB) : configuredMb;
+
+/** The limit that the upload boxes both display and enforce (1 MB = 1,048,576 bytes, as on the server). */
+export const UPLOAD_LIMIT_MB = maxUploadMb > 0 ? Math.min(maxUploadMb, UPLOAD_BOX_MB) : UPLOAD_BOX_MB;
+export const UPLOAD_LIMIT_BYTES = UPLOAD_LIMIT_MB * 1024 * 1024;
+/** True when that number is also the cap on all files of one analysis together (image plus FTIR). */
+export const LIMIT_IS_TOTAL = maxUploadMb > 0 && maxUploadMb <= UPLOAD_BOX_MB;
 
 /** Returns a message if the request cannot be sent, otherwise null. */
 export function requestProblem(...files: (File | null | undefined)[]): string | null {

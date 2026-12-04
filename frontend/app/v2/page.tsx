@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { LIMIT_IS_TOTAL, UPLOAD_LIMIT_BYTES, UPLOAD_LIMIT_MB } from "@/lib/config";
 import { analyze, downloadPdf, reportHtml, V2Error, type AnalyzeResponse, type ModuleStatus, type Section } from "@/lib/v2";
 
 const BADGE: Record<ModuleStatus, { text: string; cls: string }> = {
@@ -77,7 +78,7 @@ export default function V2Page() {
   const pick = (f?: File) => {
     if (!f) return;
     if (!f.type.startsWith("image/")) return setErr("Please choose an image file (JPG, PNG, WEBP or BMP).");
-    if (f.size > 10 * 1024 * 1024) return setErr("That image is over 10 MB.");
+    if (f.size > UPLOAD_LIMIT_BYTES) return setErr(`That image is over ${UPLOAD_LIMIT_MB} MB. Please choose a smaller file.`);
     setErr(""); setFile(f); setPreview(URL.createObjectURL(f)); setRes(null);
   };
 
@@ -144,7 +145,7 @@ export default function V2Page() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={preview} alt="Selected leaf preview" className="max-h-44 rounded-lg object-contain" />
             ) : (
-              <span className="text-sm text-moss-500">Drop an image or click to browse · up to 10 MB</span>
+              <span className="text-sm text-moss-500">{`Drop an image or click to browse · up to ${UPLOAD_LIMIT_MB} MB${LIMIT_IS_TOTAL ? " (including any FTIR file)" : ""}`}</span>
             )}
           </div>
         </div>
