@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "api/v2_app.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{data/**,frontend/**,tests/**,experiments/**,scripts/**,v2/**,docs/history/**,docs/*.pdf,legacy/src/**,legacy/results/eda/**,legacy/results/baseline/**,legacy/results/aqi_mapping/**,*.bat}"
+    }
+  }
+}

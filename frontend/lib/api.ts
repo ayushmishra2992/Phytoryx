@@ -72,12 +72,15 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+import { API_BASE_URL, requestProblem } from "./config";
+import { describeHttpError, describeNetworkFailure } from "./errors";
 
 export async function predict(file: File): Promise<PredictResponse> {
   const formData = new FormData();
   formData.append("file", file);
+
+  const problem = requestProblem(file);
+  if (problem) throw new ApiError(problem);
 
   let response: Response;
   try {
@@ -86,25 +89,11 @@ export async function predict(file: File): Promise<PredictResponse> {
       body: formData,
     });
   } catch {
-    throw new ApiError(
-      "Could not reach the PHYTORYX backend. Make sure the FastAPI server is running on " +
-        API_BASE_URL +
-        "."
-    );
+    throw new ApiError(await describeNetworkFailure(API_BASE_URL, "analysing the image"));
   }
 
   if (!response.ok) {
-    let detail = "";
-    try {
-      const body = await response.json();
-      detail = body?.detail ?? "";
-    } catch {
-      // ignore unparsable error body
-    }
-    throw new ApiError(
-      detail || `The backend returned an error (${response.status}).`,
-      response.status
-    );
+    throw new ApiError(await describeHttpError(response, "analysing the image"), response.status);
   }
 
   return (await response.json()) as PredictResponse;

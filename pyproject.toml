@@ -1,0 +1,43 @@
+# Used only by the Vercel Python build of the backend (project root directory = repository root).
+# Local setup (SETUP.bat) and the Dockerfile keep using requirements.txt; keep the pins below identical to it.
+[project]
+name = "phytoryx-backend"
+version = "1.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "torch==2.14.1",
+  "torchvision==0.29.1",
+  "transformers==5.18.0",
+  "numpy==2.5.3",
+  "scipy==1.18.1",
+  "scikit-learn==1.9.1",
+  "scikit-image==0.26.0",
+  "pandas==3.0.6",
+  "openpyxl==3.1.5",
+  "matplotlib==3.11.2",
+  "pillow==12.3.0",
+  "joblib==1.6.0",
+  "fastapi==0.142.2",
+  "uvicorn==0.54.0",
+  "python-multipart==0.0.32",
+  "httpx==0.28.1",
+  "fpdf2==2.9.0",
+]
+
+# CPU-only PyTorch (the default Linux wheels include CUDA and are several GB).
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.vercel]
+entrypoint = "api.v2_app:app"
+
+# Runs after dependency installation on Vercel (unless a Build Command is set in the dashboard, which would replace it):
+# stops the build if the Git LFS model checkpoints did not arrive as real files.
+[tool.vercel.scripts]
+build = "python scripts/check_model_weights.py"

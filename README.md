@@ -229,18 +229,21 @@ The project builds on the broader research direction of combining botanical imag
 
 ### Prerequisites
 
-- Python 3.10 or compatible version supported by the project dependencies
-- Node.js and npm
-- Git
-- PyTorch-compatible environment
-- NVIDIA GPU is recommended for accelerated inference; CPU execution may be possible depending on the configuration.
+- Python 3.12 (the pinned dependencies are tested with 3.12)
+- Node.js 20.9 or later, with npm
+- Git and [Git LFS](https://git-lfs.com/)
+- An NVIDIA GPU is optional; the backend also runs on CPU.
 
-### Step 1: Clone the Repository
+### Step 1: Clone the Repository and Download the Model Checkpoints
 
 ```bash
+git lfs install
+
 git clone https://github.com/ayushmishra2992/Phytoryx.git
 
 cd Phytoryx
+
+git lfs pull
 ```
 
 Switch to the development branch if required:
@@ -249,35 +252,56 @@ Switch to the development branch if required:
 git checkout release/1.1.0
 ```
 
+The backend uses two model checkpoints that are stored with Git LFS:
+
+| File | Size |
+|---|---:|
+| `models/vit_phyllotaxy_4class/model.safetensors` | about 343 MB |
+| `models/vit_phyllotaxy/model.safetensors` | about 343 MB |
+
+Without Git LFS (for example, with GitHub's "Download ZIP"), you may receive small text pointer files instead of the weights. Check them with:
+
+```bash
+python scripts/check_model_weights.py
+```
+
 ### Step 2: Set Up the Backend
 
-Create and activate a Python virtual environment:
+Create a Python virtual environment:
 
 ```bash
 python -m venv .venv
 ```
 
-Windows:
+Activate it on Windows:
 
 ```bash
 .venv\Scripts\activate
 ```
 
-Install the project dependencies:
+Or on macOS / Linux:
 
 ```bash
+source .venv/bin/activate
+```
+
+Install PyTorch first, then the other pinned dependencies. For the CPU-only build:
+
+```bash
+pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
+
 pip install -r requirements.txt
 ```
 
-Install a compatible PyTorch and torchvision build according to your hardware and the project's pinned dependency requirements.
-
-Ensure that the required model checkpoints and project data are available in their expected locations. Some model and dataset files may require separate access.
+On Windows with an NVIDIA GPU, `SETUP.bat` installs PyTorch from the CUDA 12.6 index instead.
 
 Start the backend:
 
 ```bash
 python -m uvicorn api.v2_app:app --host 127.0.0.1 --port 8000
 ```
+
+Optional backend settings are listed in `.env.example`. The backend does not read that file by itself; set the variables in your shell.
 
 Backend health check:
 
@@ -302,7 +326,7 @@ cd frontend
 Install dependencies:
 
 ```bash
-npm install
+npm ci
 ```
 
 Start the development server:
@@ -317,7 +341,33 @@ Open the application:
 http://localhost:3000/v2
 ```
 
-The frontend expects the backend to be available at the configured API address.
+The development server uses `http://127.0.0.1:8000` as the backend address. To use another address, copy `frontend/.env.local.example` to `frontend/.env.local` and edit `NEXT_PUBLIC_API_URL`. A production build has no default address and needs this variable.
+
+### Running the Tests
+
+From the repository root, with the backend environment activated:
+
+```bash
+python tests/run_tests.py
+python tests/run_tests_v2.py
+python tests/run_tests_workflow.py
+python tests/run_tests_reliability.py
+python tests/run_tests_dependencies.py
+```
+
+Tests that need the COCO non-leaf images are skipped when those images are absent; they are not distributed with the repository.
+
+### Changing Dependencies
+
+`requirements.txt` (local setup and Docker) and `pyproject.toml` with `uv.lock` (Vercel) must pin the same direct dependencies. PyTorch and torchvision are pinned in `pyproject.toml` and the `Dockerfile`. After changing a version, regenerate the lock file with [uv](https://docs.astral.sh/uv/) and run the parity test:
+
+```bash
+uv lock
+
+python tests/run_tests_dependencies.py
+```
+
+`uv.lock` selects CPU-only PyTorch. Do not run `uv sync` on a `.venv` that you set up for GPU use, because it replaces the installed packages with the locked ones.
 
 ---
 
@@ -336,7 +386,98 @@ The backend container is designed for CPU-based execution. Check the Docker docu
 
 ---
 
-## 11. Current Project Status
+## 11. Vercel Deployment (Backend Prepared, Not Yet Verified)
+
+The repository contains configuration for hosting the backend on Vercel. **The backend has not been deployed to Vercel, and it is not yet known whether it will run on the free Hobby plan.**
+
+### Architecture
+
+The design uses two separate Vercel projects built from this repository:
+
+```text
+Browser
+  |
+  |-- loads pages from ----> Frontend project  (root directory: frontend/, Next.js)
+  |
+  |-- calls over HTTPS ----> Backend project   (root directory: repository root,
+                             FastAPI running as a Vercel Function)
+                               |-- ViT checkpoints (Git LFS), CPU-only PyTorch
+                               |-- Open-Meteo (geocoding, modelled air quality)
+                               |-- OpenAQ (measured air quality, needs an API key)
+```
+
+The browser calls the backend directly, so the backend must allow the frontend's origin (CORS).
+
+| File | Purpose |
+|---|---|
+| `pyproject.toml` | Backend dependencies, entry point `api.v2_app:app`, build-time checkpoint check |
+| `uv.lock` | Locked dependency versions, including CPU-only PyTorch |
+| `vercel.json` | Fluid compute, 300-second maximum duration, files excluded from the function |
+| `scripts/check_model_weights.py` | Stops the build if a checkpoint is a pointer file, missing or truncated |
+
+Leave the backend project's Build Command empty in the Vercel dashboard, because a dashboard command would replace the checkpoint check.
+
+### Environment Variables
+
+Backend project:
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `VERCEL_SUPPORT_LARGE_FUNCTIONS` | `1` | Opts in to Large Functions (beta), needed because of the bundle size |
+| `PHYLLO_CORS_ORIGINS` | Frontend origin, for example `https://phytoryx.vercel.app` | Allows browser requests from the frontend |
+| `HF_HUB_OFFLINE` | `1` | Prevents model downloads at run time |
+| `TRANSFORMERS_OFFLINE` | `1` | The same, for Transformers |
+| `MPLCONFIGDIR` | `/tmp/matplotlib` | Gives Matplotlib a writable directory |
+| `OMP_NUM_THREADS` | `1` | Matches the single Hobby vCPU |
+| `PHYLLO_TRUST_PROXY` | `1` | Applies rate limits to the forwarded client address; use only behind a trusted proxy |
+| `PHYLLO_LOAD_AQI_MODEL` | `0` (optional) | Skips the legacy AQI model and saves about 350 MB of memory |
+| `OPENAQ_API_KEY` | Secret (optional) | Enables measured air quality; never put it in the repository or the frontend |
+
+Frontend project (public values, fixed at build time, so redeploy after changing them):
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | Backend URL | Required for analysis in a production build |
+| `NEXT_PUBLIC_MAX_UPLOAD_MB` | `4` | Rejects uploads that are too large before they are sent |
+
+### Git LFS on Vercel
+
+Enable Git Large File Storage in the backend project's Git settings, then redeploy. Without it, the build receives pointer files and the checkpoint check stops the build. Checkpoint downloads count against the repository owner's GitHub LFS bandwidth allowance.
+
+### Upload-Size and Hobby-Plan Limitations
+
+The Vercel limits below come from its documentation as read in December 2026. Check the current values before deploying.
+
+| Limit | Effect on PHYTORYX |
+|---|---|
+| 4.5 MB request and response body | The backend accepts images up to 15 MB and FTIR files up to 10 MB, but on Vercel a whole request must stay below 4.5 MB. With `NEXT_PUBLIC_MAX_UPLOAD_MB=4`, the frontend refuses an image plus FTIR file totalling more than 4 MB. It does not resize them, and many phone photos are larger. |
+| 2 GB memory and 1 vCPU | Limited spare memory once the models are loaded |
+| 300 seconds maximum duration | Applies to each request |
+| 500 MB standard Python bundle | The backend is about 2.2 GB, so it depends on Large Functions (beta, up to 5 GB). The documentation does not state whether Hobby projects can use it. |
+| Included monthly usage: 4 active CPU-hours, 360 GB-hours of memory, 1 million invocations | If usage is exceeded, the service can be unavailable until the usage period resets |
+| Non-commercial use only | Suitable for academic and personal demonstration |
+
+The rate limiter keeps its counters in memory, so each function instance counts separately and the counters reset when an instance stops.
+
+For orientation only: in a single local Docker run limited to 2 GB and 1 CPU, the backend became healthy in about 22 seconds, `/v2/analyze` took about 2 seconds (longer with a place lookup or a 12-megapixel image), and no out-of-memory failure occurred. Peak container memory, including file cache, was about 1.75 GB. Concurrent requests were not tested. These are not Vercel measurements.
+
+### Features Not Yet Verified on Vercel
+
+- Whether the Hobby plan accepts a backend of this size
+- Git LFS checkpoint download during the build
+- Installation from `uv.lock` and execution of the checkpoint check by Vercel's Python builder
+- Whether the exclusions in `vercel.json` leave a complete, working application
+- Model loading, cold-start time, memory use and analysis speed
+- Behaviour with concurrent requests
+- Image analysis, FTIR upload, PDF reports and static files on a deployed backend
+- Request and response sizes of the full workflow against the 4.5 MB limit
+- Communication between the frontend and backend projects, including CORS
+- Calls to Open-Meteo and OpenAQ from Vercel (live OpenAQ retrieval with a valid key is also unverified)
+- Client identification for rate limiting behind Vercel's proxy
+
+---
+
+## 12. Current Project Status
 
 | Module | Status |
 |---|---|
@@ -357,7 +498,7 @@ The backend container is designed for CPU-based execution. Check the Docker docu
 
 ---
 
-## 12. Limitations and Future Scope
+## 13. Limitations and Future Scope
 
 PHYTORYX is an evolving research and engineering project. Its current capabilities have specific limitations.
 
@@ -385,7 +526,7 @@ Potential future research and development directions include:
 
 ---
 
-## 13. Repository Structure
+## 14. Repository Structure
 
 The main project components are organized as follows:
 
@@ -398,9 +539,13 @@ PHYTORYX/
 |-- data/                   # Dataset and processed data
 |-- docs/                   # Technical documentation
 |-- scripts/                # Utility and automation scripts
+|-- tests/                  # Test suites
 |-- legacy/                 # Earlier project components
 |
 |-- requirements.txt
+|-- pyproject.toml          # Backend dependencies for Vercel
+|-- uv.lock
+|-- vercel.json
 |-- Dockerfile
 |-- README.md
 |-- CLAUDE.md
@@ -410,7 +555,7 @@ Refer to the actual repository for the complete directory structure and individu
 
 ---
 
-## 14. Project Links
+## 15. Project Links
 
 - **GitHub Repository:** https://github.com/ayushmishra2992/Phytoryx
 - **Live Frontend:** https://phytoryx.vercel.app/v2
@@ -421,7 +566,7 @@ The public frontend link currently provides access to the interface. Complete AI
 
 ---
 
-## 15. Acknowledgements
+## 16. Acknowledgements
 
 PHYTORYX is developed as an academic and technical project exploring the intersection of artificial intelligence, botanical analysis, computer vision and environmental monitoring.
 
@@ -429,7 +574,7 @@ We acknowledge the researchers, open-source communities, documentation teams and
 
 ---
 
-## 16. Author and Project Information
+## 17. Author and Project Information
 
 **Project:** PHYTORYX
 

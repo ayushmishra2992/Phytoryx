@@ -34,7 +34,8 @@ export interface AnalyzeResponse {
   latency_ms: number;
 }
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+import { API_BASE_URL, requestProblem } from "./config";
+import { describeHttpError, describeNetworkFailure } from "./errors";
 
 export class V2Error extends Error {}
 
@@ -63,24 +64,15 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResponse> {
     fd.append("ftir_y_units", input.ftirUnits ?? "absorbance");
     if (input.ftirWavenumberScale?.trim()) fd.append("ftir_wavenumber_scale", input.ftirWavenumberScale.trim());
   }
+  const problem = requestProblem(input.file, input.ftir);
+  if (problem) throw new V2Error(problem);
   let res: Response;
   try {
     res = await fetch(`${API_BASE_URL}/v2/analyze`, { method: "POST", body: fd });
   } catch {
-    throw new V2Error(
-      `Could not reach the PHYTORYX backend at ${API_BASE_URL}. Start it with RUN_V2.bat (python -m uvicorn api.v2_app:app).`
-    );
+    throw new V2Error(await describeNetworkFailure(API_BASE_URL, "analysing the image"));
   }
-  if (!res.ok) {
-    let detail = "";
-    try {
-      const b = await res.json();
-      detail = typeof b?.detail === "string" ? b.detail : JSON.stringify(b?.detail ?? "");
-    } catch {
-      /* ignore */
-    }
-    throw new V2Error(detail || `The backend returned an error (${res.status}).`);
-  }
+  if (!res.ok) throw new V2Error(await describeHttpError(res, "analysing the image"));
   return (await res.json()) as AnalyzeResponse;
 }
 
@@ -90,13 +82,9 @@ export async function downloadPdf(r: AnalyzeResponse): Promise<void> {
   try {
     res = await fetch(`${API_BASE_URL}/v2/report/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r) });
   } catch {
-    throw new V2Error(`Could not reach the PHYTORYX backend at ${API_BASE_URL} to build the PDF.`);
+    throw new V2Error(await describeNetworkFailure(API_BASE_URL, "building the PDF"));
   }
-  if (!res.ok) {
-    let detail = "";
-    try { detail = (await res.json())?.detail ?? ""; } catch { /* ignore */ }
-    throw new V2Error(`PDF could not be created: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
-  }
+  if (!res.ok) throw new V2Error(`PDF could not be created: ${await describeHttpError(res, "building the PDF")}`);
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
   a.href = url;

@@ -4,8 +4,10 @@ Run:  python -m uvicorn api.main:app --host 127.0.0.1 --port 8000      (from the
 UI:   http://127.0.0.1:8000/        Docs: http://127.0.0.1:8000/docs
 """
 import json
+import logging
 import os
 import sys
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,7 +17,7 @@ if str(ROOT) not in sys.path:
 
 from fastapi import Body, FastAPI, File, HTTPException, Query, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
-from fastapi.responses import FileResponse  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from phyllo import __version__  # noqa: E402
@@ -43,6 +45,37 @@ async def lifespan(app):
 app = FastAPI(title="PHYTORYX API", version=__version__, lifespan=lifespan,
               description="Reliability-aware phyllotaxy recognition with abstention, explanations and "
                           "evidence-gated AQI output.")
+log = logging.getLogger("phyllo.api")
+GPU_RECOVERY = ("The analysis engine reported a hardware acceleration error. Please try again in a moment. If it keeps "
+                "happening, the analysis service needs to be restarted; contact the site owner.")
+
+
+def _is_gpu_error(exc: BaseException) -> bool:
+    return "cuda" in f"{type(exc).__module__}.{type(exc).__name__} {exc}".lower()
+
+
+# Registered BEFORE CORSMiddleware so CORS wraps it: unexpected errors then come back as a JSON response WITH the CORS
+# headers (an unhandled exception would otherwise bypass CORS, and the browser would report it as "could not reach the
+# backend"). The full traceback goes to the server log only; the client gets a generic message and a reference id.
+@app.middleware("http")
+async def contain_unexpected_errors(request, call_next):
+    try:
+        return await call_next(request)
+    except Exception as exc:  # noqa: BLE001
+        ref = uuid.uuid4().hex[:8]
+        gpu = _is_gpu_error(exc)
+        if gpu:
+            STATE["gpu_errors"] = STATE.get("gpu_errors", 0) + 1
+        log.error("unhandled %s on %s %s (ref %s, gpu_error=%s)", type(exc).__name__, request.method, request.url.path, ref, gpu,
+                  exc_info=True)
+        if gpu:
+            body = {"detail": GPU_RECOVERY, "code": "GPU_ERROR", "error_ref": ref}
+        else:
+            body = {"detail": "The analysis service hit an unexpected error while processing the request. Please try again; "
+                              "if it repeats, contact the site owner.", "code": "INTERNAL_ERROR", "error_ref": ref}
+        return JSONResponse(body, status_code=503 if gpu else 500)
+
+
 # Extra allowed frontend origins for deployment, comma separated, e.g.
 #   PHYLLO_CORS_ORIGINS=https://phytoryx.vercel.app
 _origins = ["http://localhost:3000", "http://127.0.0.1:3000"] + [
@@ -73,6 +106,9 @@ def root():
 @app.get("/health")
 def health():
     e = STATE.get("engine")
+    n = STATE.get("gpu_errors", 0)
+    if e and n:   # a GPU error happened since start: report it honestly (HTTP 200 so the page can still show the hint)
+        return {"status": "degraded", "version": __version__, **e.info(), "gpu_errors": n, "recovery": GPU_RECOVERY}
     return {"status": "healthy" if e else "loading", "version": __version__, **(e.info() if e else {})}
 
 
