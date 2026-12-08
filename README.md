@@ -4,7 +4,7 @@
 **An AI-powered botanical and environmental intelligence platform combining leaf-image analysis, phyllotaxy classification, morphological measurements, FTIR spectral interpretation, and environmental data.**
 
 <p align="center">
-  <img src="docs/screenshots/phytoryx-banner.png" alt="PHYTORYX Banner" width="100%">
+<img width="1911" height="962" alt="image" src="https://github.com/user-attachments/assets/94df88bd-0dcc-40c2-a63b-4d9768d162bb" />
 </p>
 
 <p align="center">
