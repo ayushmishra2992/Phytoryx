@@ -4,7 +4,7 @@
 **An AI-powered botanical and environmental intelligence platform combining leaf-image analysis, phyllotaxy classification, morphological measurements, FTIR spectral interpretation, and environmental data.**
 
 <p align="center">
-<img width="1911" height="962" alt="image" src="https://github.com/user-attachments/assets/94df88bd-0dcc-40c2-a63b-4d9768d162bb" />
+<img width="1917" height="866" alt="image" src="https://github.com/user-attachments/assets/a9b0a177-4be7-40f4-9c82-d87a96f92c2e" />
 </p>
 
 <p align="center">
@@ -117,7 +117,7 @@ These reports consolidate available classification, morphology, spectral and env
 ## 4. Application Screenshots
 
 The following section provides a visual overview of the PHYTORYX application.
-<img width="1911" height="962" alt="image" src="https://github.com/user-attachments/assets/0b0a1b88-9342-4e41-bc12-1ba0036faf0f" />
+<img width="1917" height="866" alt="image" src="https://github.com/user-attachments/assets/caf0be20-01ab-4b8b-89e8-c5be0b62f36e" />
 <img width="1917" height="952" alt="image" src="https://github.com/user-attachments/assets/bff4c685-21b0-4f1b-9da4-56c80028a0c4" />
 <img width="1912" height="967" alt="image" src="https://github.com/user-attachments/assets/8e0e40ac-ead6-47c1-9dc4-dbcd78260f21" />
 <img width="1917" height="977" alt="image" src="https://github.com/user-attachments/assets/cf1f82a9-0518-418d-bc14-1f07d27758db" />
