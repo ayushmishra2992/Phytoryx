@@ -10,6 +10,9 @@ import {
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
+const ALLOWED_TYPES = ["image/jpeg", "image/png"];
+const ALLOWED_EXTENSIONS = /\.(jpe?g|png)$/i;
+
 interface UploadFormProps {
   onSubmit: (file: File) => void;
   disabled: boolean;
@@ -24,14 +27,21 @@ export default function UploadForm({ onSubmit, disabled }: UploadFormProps) {
 
   const acceptFile = useCallback((candidate: File | undefined) => {
     if (!candidate) return;
-    if (!candidate.type.startsWith("image/")) {
-      setValidationError("Please choose an image file (JPG, PNG, etc.).");
+
+    const validExtension = ALLOWED_EXTENSIONS.test(candidate.name);
+    const validType =
+      !candidate.type || ALLOWED_TYPES.includes(candidate.type);
+
+    if (!validExtension || !validType) {
+      setValidationError("Please choose a JPG or PNG image.");
       return;
     }
+
     if (candidate.size > MAX_SIZE_BYTES) {
       setValidationError("That image is over 10MB — please choose a smaller file.");
       return;
     }
+
     setValidationError(null);
     setFile(candidate);
     setPreviewUrl(URL.createObjectURL(candidate));
@@ -67,10 +77,11 @@ export default function UploadForm({ onSubmit, disabled }: UploadFormProps) {
         <input
           ref={inputRef}
           type="file"
-          accept="image/*"
+          accept=".jpg,.jpeg,.png,image/jpeg,image/png"
           className="hidden"
           onChange={(e) => acceptFile(e.target.files?.[0])}
         />
+
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -100,6 +111,7 @@ export default function UploadForm({ onSubmit, disabled }: UploadFormProps) {
         ) : (
           <span />
         )}
+
         <button
           type="button"
           disabled={!file || !!validationError || disabled}
