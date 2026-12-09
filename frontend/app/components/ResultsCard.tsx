@@ -29,51 +29,84 @@ function label(result: PredictResponse) {
 
 export default function ResultsCard({ result, onReset }: ResultsCardProps) {
   const confidencePct = Math.round(result.phyllotaxy.confidence * 100);
-  const thresholdPct = Math.round(result.reliability.confidence_threshold * 100);
+  const thresholdPct = Math.round(
+    result.reliability.confidence_threshold * 100
+  );
   const hasAqi = result.aqi.value !== null && result.aqi.value !== undefined;
-  const probs = Object.entries(result.phyllotaxy.probabilities).sort((a, b) => b[1] - a[1]);
+
+  const probs = Object.entries(result.phyllotaxy.probabilities).sort(
+    (a, b) => b[1] - a[1]
+  );
 
   return (
-    <div className="w-full rounded-2xl border border-sage-200 bg-white p-6 sm:p-8">
+    <div className="w-full rounded-2xl border border-sage-200 bg-white p-6 shadow-sm sm:p-8">
       <PipelineVisual activeStep={5} />
 
-      <div className={`mt-8 rounded-xl px-4 py-3 ${BANNER[result.decision.status]}`}>
+      <div
+        className={`mt-8 rounded-xl px-4 py-4 ${BANNER[result.decision.status]}`}
+        role="status"
+      >
         <p className="text-sm font-semibold">{result.decision.headline}</p>
-        <ul className="mt-1 list-disc pl-5 text-xs leading-relaxed">
-          {result.decision.reasons.map((r) => (
-            <li key={r}>{r}</li>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
+          {result.decision.reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
           ))}
         </ul>
       </div>
 
       <div className="mt-8 grid gap-8 sm:grid-cols-2">
         <div>
-          <p className="text-xs uppercase tracking-wide text-moss-400">Phyllotaxy</p>
-          <p className="mt-1 font-display text-4xl text-canopy-800">{label(result)}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-moss-400">
+            Phyllotaxy Classification
+          </p>
 
-          <div className="mt-4">
-            <div className="flex items-center justify-between text-xs text-moss-500">
+          <p className="mt-2 font-display text-4xl text-canopy-800">
+            {label(result)}
+          </p>
+
+          <div className="mt-5">
+            <div className="flex items-center justify-between gap-2 text-xs text-moss-500">
               <span>
-                Calibrated confidence (top: {result.phyllotaxy.class}, threshold {thresholdPct}%)
+                Confidence (threshold: {thresholdPct}%)
               </span>
-              <span className="font-semibold text-canopy-800">{confidencePct}%</span>
+              <span className="font-semibold text-canopy-800">
+                {confidencePct}%
+              </span>
             </div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-sage-100">
-              <div className="h-full rounded-full bg-moss-500" style={{ width: `${confidencePct}%` }} />
+
+            <div
+              className="mt-2 h-2 w-full overflow-hidden rounded-full bg-sage-100"
+              role="progressbar"
+              aria-label="Prediction confidence"
+              aria-valuenow={confidencePct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full bg-moss-500 transition-all duration-500"
+                style={{ width: `${confidencePct}%` }}
+              />
             </div>
           </div>
 
-          <table className="mt-4 w-full text-xs text-moss-500">
+          <table className="mt-5 w-full text-xs text-moss-500">
             <tbody>
-              {probs.map(([cls, p]) => (
+              {probs.map(([cls, probability]) => (
                 <tr key={cls}>
-                  <td className="py-0.5">{cls}</td>
-                  <td className="py-0.5 text-right tabular-nums">{(p * 100).toFixed(1)}%</td>
+                  <td className="py-1">{cls}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {(probability * 100).toFixed(1)}%
+                  </td>
                 </tr>
               ))}
+
               <tr>
-                <td className="pt-2">Familiar to validated leaves</td>
-                <td className="pt-2 text-right">{result.reliability.in_distribution ? "yes" : "no"}</td>
+                <td className="border-t border-sage-100 pt-3">
+                  Familiar to validated leaves
+                </td>
+                <td className="border-t border-sage-100 pt-3 text-right">
+                  {result.reliability.in_distribution ? "Yes" : "No"}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -82,49 +115,67 @@ export default function ResultsCard({ result, onReset }: ResultsCardProps) {
         <div>
           {result.explanation && (
             <>
-              <p className="text-xs uppercase tracking-wide text-moss-400">Where the model looked</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-moss-400">
+                Model Attention Visualization
+              </p>
+
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                className="mt-2 w-full rounded-xl"
+                className="mt-3 w-full rounded-xl border border-sage-100"
                 src={`data:image/png;base64,${result.explanation.heatmap_png_base64}`}
-                alt="Attention rollout heatmap"
+                alt="Attention rollout heatmap showing model attention"
               />
-              <p className="mt-1 text-[11px] leading-snug text-moss-400">{result.explanation.note}</p>
+
+              <p className="mt-2 text-xs leading-relaxed text-moss-400">
+                {result.explanation.note}
+              </p>
             </>
           )}
         </div>
       </div>
 
-      <div className="mt-8">
-        <p className="text-xs uppercase tracking-wide text-moss-400">Air quality estimate</p>
+      <div className="mt-8 border-t border-sage-100 pt-6">
+        <p className="text-xs font-semibold uppercase tracking-wide text-moss-400">
+          Air Quality Estimate
+        </p>
+
         {hasAqi ? (
-          <p className="mt-1 font-display text-4xl text-canopy-800">
+          <p className="mt-2 font-display text-4xl text-canopy-800">
             {result.aqi.value}
-            <span className="ml-2 text-base font-body text-moss-400">AQI · exploratory</span>
+            <span className="ml-2 text-base font-body text-moss-400">
+              AQI · exploratory
+            </span>
           </p>
         ) : (
-          <p className="mt-1 text-sm font-medium text-canopy-800">
-            No AQI shown ({result.aqi.status.replace("_", " ").toLowerCase()})
+          <p className="mt-2 text-sm font-medium text-canopy-800">
+            No AQI estimate available (
+            {result.aqi.status.replace(/_/g, " ").toLowerCase()})
           </p>
         )}
-        <p className="mt-1 text-sm text-moss-500">{result.aqi.message}</p>
-        <p className="mt-1 text-xs text-moss-400">
-          Evidence: {result.aqi.evidence.pairs} verified pairs · cross-validated R²{" "}
-          {result.aqi.evidence.pooled_cv_r2} · permutation p = {result.aqi.evidence.permutation_p}
+
+        <p className="mt-2 text-sm leading-relaxed text-moss-500">
+          {result.aqi.message}
+        </p>
+
+        <p className="mt-2 text-xs text-moss-400">
+          Evidence: {result.aqi.evidence.pairs} verified pairs ·
+          Cross-validated R²: {result.aqi.evidence.pooled_cv_r2} ·
+          Permutation p-value: {result.aqi.evidence.permutation_p}
         </p>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-sage-100 pt-4">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-sage-100 pt-5">
         <p className="text-xs text-moss-400">
-          {result.model.classifier} · {result.model.device.toUpperCase()} · {result.model.latency_ms} ms ·{" "}
-          {result.filename}
+          {result.model.classifier} · {result.model.device.toUpperCase()} ·{" "}
+          {result.model.latency_ms} ms · {result.filename}
         </p>
+
         <button
           type="button"
           onClick={onReset}
-          className="rounded-full border border-sage-200 px-4 py-1.5 text-xs font-semibold text-moss-600 transition-colors hover:border-moss-400"
+          className="rounded-full border border-sage-200 px-5 py-2 text-xs font-semibold text-moss-600 transition-colors hover:border-moss-400 hover:bg-sage-50 focus:outline-none focus:ring-2 focus:ring-moss-400 focus:ring-offset-2"
         >
-          Analyze another leaf
+          Analyze Another Leaf
         </button>
       </div>
     </div>
